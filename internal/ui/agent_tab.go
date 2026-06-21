@@ -198,7 +198,8 @@ var slashCommands = []slashCommand{
 	{"/cost", "Show token usage and context window"},
 	{"/doctor", "Health check (Go, OS, API keys, engine)"},
 	{"/stats", "Session statistics (messages, tokens)"},
-	{"/effort", "Set effort level (low, medium, high)"},
+	{"/effort", "Set GPT-5.x reasoning effort (none|low|medium|high|xhigh)"},
+	{"/fast", "Toggle fast mode (GPT-5.4/5.5 priority tier: faster, more cost)"},
 	{"/rename", "Rename current session"},
 	{"/skills", "List discovered skills"},
 	{"/agents", "List built-in agent types"},
@@ -1340,7 +1341,7 @@ func (at AgentTab) handleKey(msg tea.KeyPressMsg) (AgentTab, tea.Cmd) {
 		// Create session on first use.
 		if at.engine == nil {
 			// Images will be transferred after engine creation via handleEngineCreated.
-			return at, tea.Batch(createEngineAndSend(text, at.model, at.engineType, at.cfg.OutputStyle, at.cfg.Persona, at.cfg.Hooks, at.ember != nil && at.ember.Active, at.overlayBridge != nil), spinnerTick())
+			return at, tea.Batch(createEngineAndSend(text, at.model, at.engineType, at.cfg.OutputStyle, at.cfg.Persona, at.cfg.Effort, at.cfg.Hooks, at.ember != nil && at.ember.Active, at.overlayBridge != nil, at.cfg.FastMode), spinnerTick())
 		}
 
 		// Transfer images to engine before sending.
@@ -2933,7 +2934,7 @@ func (at *AgentTab) transferImagesToEngine() int {
 // sendCmd returns the tea.Cmd to send a message (create session or send to existing).
 func (at AgentTab) sendCmd(text string) tea.Cmd {
 	if at.engine == nil {
-		return createEngineAndSend(text, at.model, at.engineType, at.cfg.OutputStyle, at.cfg.Persona, at.cfg.Hooks, at.ember != nil && at.ember.Active, at.overlayBridge != nil)
+		return createEngineAndSend(text, at.model, at.engineType, at.cfg.OutputStyle, at.cfg.Persona, at.cfg.Effort, at.cfg.Hooks, at.ember != nil && at.ember.Active, at.overlayBridge != nil, at.cfg.FastMode)
 	}
 	if err := at.engine.Send(text); err != nil {
 		return nil
@@ -5376,7 +5377,7 @@ func (at *AgentTab) handleSlashCommand(text string) (bool, tea.Cmd) {
 		at.refreshViewport()
 		// Spin up a fresh engine and rehydrate its history so the model
 		// actually remembers this conversation on the next turn.
-		return true, createEngineAndRestore(restored, at.model, at.engineType, at.cfg.OutputStyle, at.cfg.Persona, at.cfg.Hooks, at.ember != nil && at.ember.Active, at.overlayBridge != nil)
+		return true, createEngineAndRestore(restored, at.model, at.engineType, at.cfg.OutputStyle, at.cfg.Persona, at.cfg.Effort, at.cfg.Hooks, at.ember != nil && at.ember.Active, at.overlayBridge != nil, at.cfg.FastMode)
 
 	case "/compact":
 		if at.engine == nil {
@@ -5624,13 +5625,63 @@ func (at *AgentTab) handleSlashCommand(text string) (bool, tea.Cmd) {
 
 	case "/effort":
 		if args == "" {
-			at.addSystemMessage("Usage: /effort low|medium|high\nCurrent: " + at.cfg.Effort)
+			cur := at.cfg.Effort
+			if cur == "" {
+				cur = "(model default)"
+			}
+			at.addSystemMessage("Usage: /effort none|low|medium|high|xhigh\nReasoning effort for GPT-5.x models (how hard it thinks). Separate from /fast.\nCurrent: " + cur)
 			at.refreshViewport()
 			return true, nil
 		}
-		at.cfg.Effort = args
+		level, ok := engine.NormalizeReasoningEffort(args)
+		if !ok {
+			at.addSystemMessage("Invalid effort: " + args + "\nAllowed: none, low, medium, high, xhigh")
+			at.refreshViewport()
+			return true, nil
+		}
+		at.cfg.Effort = level
 		_ = at.cfg.Save()
-		at.addSystemMessage("Effort set to: " + args)
+		// Rebuild the engine on the next message so the new effort applies.
+		if at.engine != nil {
+			at.engine.Close()
+			at.engine = nil
+		}
+		at.addSystemMessage("Effort set to: " + level + " (applies to GPT-5.x on next message)")
+		at.refreshViewport()
+		return true, nil
+
+	case "/fast":
+		switch strings.ToLower(strings.TrimSpace(args)) {
+		case "", "toggle":
+			at.cfg.FastMode = !at.cfg.FastMode
+		case "on", "true", "1":
+			at.cfg.FastMode = true
+		case "off", "false", "0":
+			at.cfg.FastMode = false
+		case "status":
+			state := "off"
+			if at.cfg.FastMode {
+				state = "on"
+			}
+			at.addSystemMessage("Fast mode: " + state + "\nPriority tier for GPT-5.4/5.5: same model and reasoning, ~1.5x faster output at higher credit cost.")
+			at.refreshViewport()
+			return true, nil
+		default:
+			at.addSystemMessage("Usage: /fast [on|off|status]")
+			at.refreshViewport()
+			return true, nil
+		}
+		_ = at.cfg.Save()
+		// Rebuild the engine on the next message so fast mode applies.
+		if at.engine != nil {
+			at.engine.Close()
+			at.engine = nil
+		}
+		state := "off"
+		if at.cfg.FastMode {
+			state = "on"
+		}
+		at.addSystemMessage("Fast mode: " + state + " - GPT-5.4/5.5 priority tier (same model, ~1.5x faster, higher cost). Applies on next message.")
 		at.refreshViewport()
 		return true, nil
 
@@ -7114,7 +7165,7 @@ func configHooksToEngine(h config.HooksConfig) map[string][]engine.HookConfigEnt
 }
 
 // createEngineAndSend spawns a new engine session and sends the first prompt.
-func createEngineAndSend(prompt, model string, engineType engine.EngineType, outputStyle, persona string, hooksCfg config.HooksConfig, emberActive, overlayActive bool) tea.Cmd {
+func createEngineAndSend(prompt, model string, engineType engine.EngineType, outputStyle, persona, effort string, hooksCfg config.HooksConfig, emberActive, overlayActive, fast bool) tea.Cmd {
 	return func() tea.Msg {
 		// Allowed tools differ by engine type.
 		var allowedTools []string
@@ -7134,6 +7185,8 @@ func createEngineAndSend(prompt, model string, engineType engine.EngineType, out
 			Model:        model,
 			APIKey:       os.Getenv("ANTHROPIC_API_KEY"),
 			WorkDir:      wd,
+			Effort:       effort,
+			Fast:         fast,
 			HooksMap:     configHooksToEngine(hooksCfg),
 		}
 
@@ -7250,7 +7303,7 @@ func (at *AgentTab) handleResumeInit() tea.Cmd {
 		at.addSystemMessage("Session was interrupted. Continuing from where you left off.")
 	}
 	at.refreshViewport()
-	return createEngineAndRestore(restored, at.model, at.engineType, at.cfg.OutputStyle, at.cfg.Persona, at.cfg.Hooks, at.ember != nil && at.ember.Active, at.overlayBridge != nil)
+	return createEngineAndRestore(restored, at.model, at.engineType, at.cfg.OutputStyle, at.cfg.Persona, at.cfg.Effort, at.cfg.Hooks, at.ember != nil && at.ember.Active, at.overlayBridge != nil, at.cfg.FastMode)
 }
 
 // repairRestoredMessages fixes common interruption artifacts in restored
@@ -7315,7 +7368,7 @@ func repairRestoredMessages(msgs []engine.RestoredMessage, pendingToolIDs map[st
 // populates its history with the supplied restored messages. The engine is
 // left idle and ready for the next Send. Used by /resume so the model
 // actually remembers the prior conversation.
-func createEngineAndRestore(restored []engine.RestoredMessage, model string, engineType engine.EngineType, outputStyle, persona string, hooksCfg config.HooksConfig, emberActive, overlayActive bool) tea.Cmd {
+func createEngineAndRestore(restored []engine.RestoredMessage, model string, engineType engine.EngineType, outputStyle, persona, effort string, hooksCfg config.HooksConfig, emberActive, overlayActive, fast bool) tea.Cmd {
 	return func() tea.Msg {
 		var allowedTools []string
 		if engineType == engine.EngineTypeClaude {
@@ -7333,6 +7386,8 @@ func createEngineAndRestore(restored []engine.RestoredMessage, model string, eng
 			Model:        model,
 			APIKey:       os.Getenv("ANTHROPIC_API_KEY"),
 			WorkDir:      wd,
+			Effort:       effort,
+			Fast:         fast,
 			HooksMap:     configHooksToEngine(hooksCfg),
 		}
 

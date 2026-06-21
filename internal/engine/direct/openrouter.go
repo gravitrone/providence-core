@@ -24,6 +24,31 @@ type openrouterRequest struct {
 	Stream        bool                     `json:"stream"`
 	StreamOptions *openrouterStreamOptions `json:"stream_options,omitempty"`
 	Tools         []openrouterTool         `json:"tools,omitempty"`
+	Reasoning     *openrouterReasoning     `json:"reasoning,omitempty"`
+	ServiceTier   string                   `json:"service_tier,omitempty"`
+}
+
+// openrouterReasoning is OpenRouter's unified reasoning control. Effort carries
+// low|medium|high|xhigh; Enabled=false disables reasoning entirely (fast mode,
+// used for the "none" effort level).
+type openrouterReasoning struct {
+	Effort  string `json:"effort,omitempty"`
+	Enabled *bool  `json:"enabled,omitempty"`
+}
+
+// openrouterReasoningFor builds the reasoning parameter from a (possibly raw)
+// effort level. Returns nil when effort is empty or unrecognized so the field
+// is omitted. "none" maps to enabled=false (no reasoning, lowest latency).
+func openrouterReasoningFor(effort string) *openrouterReasoning {
+	level, ok := engine.NormalizeReasoningEffort(effort)
+	if !ok {
+		return nil
+	}
+	if level == "none" {
+		off := false
+		return &openrouterReasoning{Enabled: &off}
+	}
+	return &openrouterReasoning{Effort: level}
 }
 
 // openrouterMessage is a single message in the OpenAI chat completions format.
@@ -258,6 +283,8 @@ func (e *DirectEngine) openrouterAgentLoop(ctx context.Context) {
 			Stream:        true,
 			StreamOptions: &openrouterStreamOptions{IncludeUsage: true},
 			Tools:         buildOpenRouterTools(e.filteredTools()),
+			Reasoning:     openrouterReasoningFor(e.effort),
+			ServiceTier:   codexServiceTier(e.fast),
 		}
 
 		bodyBytes, err := json.Marshal(reqBody)

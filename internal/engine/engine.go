@@ -25,12 +25,22 @@ const (
 // EngineConfig holds creation parameters for any engine.
 type EngineConfig struct {
 	Type         EngineType
-	SystemPrompt string         // Legacy: flat string for subagents, tests, headless.
-	SystemBlocks []SystemBlock  // Preferred: structured blocks with cache metadata.
+	SystemPrompt string        // Legacy: flat string for subagents, tests, headless.
+	SystemBlocks []SystemBlock // Preferred: structured blocks with cache metadata.
 	AllowedTools []string
 	Model        string
 	APIKey       string
 	WorkDir      string
+
+	// Effort is the reasoning effort for GPT-5.x models routed through the
+	// direct engine: none|low|medium|high|xhigh ("" = model default). It
+	// controls how hard the model thinks. Ignored by Anthropic models.
+	Effort string
+
+	// Fast requests priority service tier for GPT-5.x models: the same model
+	// and reasoning, generated faster (~1.5x) on prioritized infrastructure at
+	// a higher credit cost. Orthogonal to Effort. Ignored by Anthropic models.
+	Fast bool
 
 	// OpenAI/Codex fields - used when Provider is "openai".
 	Provider          string // "anthropic" (default), "openai", or "openrouter"

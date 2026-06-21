@@ -125,6 +125,14 @@ type DirectEngine struct {
 	codexMode    bool
 	codexHistory []codexHistoryEntry
 
+	// effort is the reasoning effort for GPT-5.x models (none|low|medium|high|
+	// xhigh). Empty omits the reasoning field so the model uses its default.
+	effort string
+
+	// fast requests the priority service tier for GPT-5.x models: same model
+	// and reasoning, faster generation at higher cost. Orthogonal to effort.
+	fast bool
+
 	// OpenRouter mode: use OpenRouter OpenAI-compatible API.
 	openrouterMode    bool
 	openrouterAPIKey  string
@@ -372,9 +380,15 @@ func NewDirectEngine(cfg engine.EngineConfig) (*DirectEngine, error) {
 	}
 	permHandler := NewPermissionHandler()
 
+	// Normalize the reasoning effort once; invalid/empty values resolve to ""
+	// so the request omits the field and the model uses its own default.
+	reasoningEffort, _ := engine.NormalizeReasoningEffort(cfg.Effort)
+
 	e := &DirectEngine{
 		client:              client,
 		model:               model,
+		effort:              reasoningEffort,
+		fast:                cfg.Fast,
 		system:              sysFlat,
 		blocks:              sysBlocks,
 		events:              make(chan engine.ParsedEvent, 64),

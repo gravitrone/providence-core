@@ -25,6 +25,36 @@ type codexRequest struct {
 	Input        []json.RawMessage `json:"input"`
 	ToolChoice   string            `json:"tool_choice,omitempty"`
 	Tools        []codexTool       `json:"tools,omitempty"`
+	Reasoning    *codexReasoning   `json:"reasoning,omitempty"`
+	ServiceTier  string            `json:"service_tier,omitempty"`
+}
+
+// codexReasoning carries the reasoning effort for GPT-5.x models on the
+// Responses API. Effort is one of none|low|medium|high|xhigh; "none" disables
+// reasoning for the lowest latency (fast mode).
+type codexReasoning struct {
+	Effort string `json:"effort"`
+}
+
+// codexReasoningFor builds the reasoning parameter from a (possibly raw) effort
+// level. Returns nil when effort is empty or unrecognized so the field is
+// omitted and the model applies its own default (medium).
+func codexReasoningFor(effort string) *codexReasoning {
+	level, ok := engine.NormalizeReasoningEffort(effort)
+	if !ok {
+		return nil
+	}
+	return &codexReasoning{Effort: level}
+}
+
+// codexServiceTier returns the service tier for the request. Fast mode requests
+// "priority" - the same model and reasoning, generated faster on prioritized
+// infrastructure at a higher credit cost. Empty uses the account default tier.
+func codexServiceTier(fast bool) string {
+	if fast {
+		return "priority"
+	}
+	return ""
 }
 
 type codexMessage struct {
@@ -204,6 +234,8 @@ func (e *DirectEngine) codexAgentLoop(ctx context.Context) {
 			Input:        buildCodexMessages(e.codexHistory),
 			ToolChoice:   "auto",
 			Tools:        buildCodexTools(e.filteredTools()),
+			Reasoning:    codexReasoningFor(e.effort),
+			ServiceTier:  codexServiceTier(e.fast),
 		}
 
 		bodyBytes, err := json.Marshal(reqBody)

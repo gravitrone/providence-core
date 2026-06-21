@@ -1068,3 +1068,17 @@ func TestOverlayConfigJSONRoundtrip(t *testing.T) {
 	assert.Equal(t, cfg.SocketPath, got.SocketPath)
 	assert.Equal(t, cfg.ContextInjection, got.ContextInjection)
 }
+
+func TestEffortValidationAcceptsNoneAndXhigh(t *testing.T) {
+	t.Parallel()
+
+	for _, e := range []string{"", "none", "low", "medium", "high", "xhigh"} {
+		c := Defaults()
+		c.Effort = e
+		assert.NoError(t, c.Validate(), "effort %q must validate", e)
+	}
+
+	c := Defaults()
+	c.Effort = "turbo"
+	assert.Error(t, c.Validate(), "unknown effort must fail validation")
+}

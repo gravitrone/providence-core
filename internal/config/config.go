@@ -75,6 +75,7 @@ type Config struct {
 	Model            string   `toml:"model" json:"model,omitempty"`
 	Theme            string   `toml:"theme" json:"theme,omitempty"`
 	Effort           string   `toml:"effort" json:"effort,omitempty"`
+	FastMode         bool     `toml:"fast_mode" json:"fast_mode,omitempty"`
 	APIKeyHelper     string   `toml:"api_key_helper" json:"api_key_helper,omitempty"`
 	OpenRouterAPIKey string   `toml:"openrouter_api_key" json:"openrouter_api_key,omitempty"`
 	TokenBudget      int      `toml:"token_budget" json:"token_budget,omitempty"`
@@ -484,6 +485,9 @@ func mergeConfig(base, override *Config) {
 	if override.Effort != "" {
 		base.Effort = override.Effort
 	}
+	if override.FastMode {
+		base.FastMode = true
+	}
 	if override.APIKeyHelper != "" {
 		base.APIKeyHelper = override.APIKeyHelper
 	}
@@ -829,12 +833,14 @@ func (c *Config) Validate() error {
 
 	validEffort := map[string]bool{
 		"":       true, // empty = use default
+		"none":   true, // none = fast mode (no reasoning)
 		"low":    true,
 		"medium": true,
 		"high":   true,
+		"xhigh":  true,
 	}
 	if !validEffort[c.Effort] {
-		errs = append(errs, fmt.Sprintf("effort %q is not valid (allowed: low, medium, high)", c.Effort))
+		errs = append(errs, fmt.Sprintf("effort %q is not valid (allowed: none, low, medium, high, xhigh)", c.Effort))
 	}
 
 	validBridgeModes := map[string]bool{

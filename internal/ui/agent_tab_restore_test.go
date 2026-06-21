@@ -72,7 +72,9 @@ func TestRestoreEnginePreservesOpenRouterProvider(t *testing.T) {
 		engine.EngineTypeClaude, // even though caller asked for claude, the OpenRouter slug must override
 		"",
 		"",
+		"",
 		config.HooksConfig{},
+		false,
 		false,
 		false,
 	)
@@ -107,7 +109,9 @@ func TestRestoreEnginePreservesOpenRouterAlias(t *testing.T) {
 		engine.EngineTypeDirect,
 		"",
 		"",
+		"",
 		config.HooksConfig{},
+		false,
 		false,
 		false,
 	)
@@ -138,7 +142,9 @@ func TestRestoreEngineCodexBranchStillFires(t *testing.T) {
 		engine.EngineTypeClaude,
 		"",
 		"",
+		"",
 		config.HooksConfig{},
+		false,
 		false,
 		false,
 	)
@@ -167,7 +173,9 @@ func TestRestoreEngineDefaultsToAnthropic(t *testing.T) {
 		engine.EngineTypeDirect,
 		"",
 		"",
+		"",
 		config.HooksConfig{},
+		false,
 		false,
 		false,
 	)

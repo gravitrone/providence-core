@@ -51,12 +51,14 @@ var ModelCatalog = []ModelSpec{
 	{Name: "gpt-5.4-mini", Aliases: []string{"codex-mini", "gpt5-mini"}, Provider: "openai", Tier: TierFast, ContextWindow: 200000, MaxOutputTokens: 16384, Display: "gpt-5.4-mini"},
 	{Name: "gpt-5.2", Aliases: []string{"gpt5.2"}, Provider: "openai", Tier: TierMedium, ContextWindow: 200000, MaxOutputTokens: 16384, Display: "gpt-5.2"},
 	{Name: "gpt-5.4", Aliases: []string{"codex", "gpt5"}, Provider: "openai", Tier: TierCapable, ContextWindow: 200000, MaxOutputTokens: 16384, Display: "gpt-5.4"},
+	{Name: "gpt-5.5", Aliases: []string{"gpt5.5", "codex-5.5"}, Provider: "openai", Tier: TierCapable, ContextWindow: 200000, MaxOutputTokens: 16384, Display: "gpt-5.5"},
 	{Name: "gpt-5.3-codex", Aliases: []string{"codex-5.3"}, Provider: "openai", Tier: TierMedium, ContextWindow: 200000, MaxOutputTokens: 16384, Display: "gpt-5.3-codex"},
 	{Name: "gpt-5.2-codex", Aliases: []string{"codex-5.2"}, Provider: "openai", Tier: TierMedium, ContextWindow: 200000, MaxOutputTokens: 16384, Display: "gpt-5.2-codex"},
 	{Name: "gpt-5.1-codex-max", Aliases: []string{"codex-max", "codex-5.1-max"}, Provider: "openai", Tier: TierCapable, ContextWindow: 200000, MaxOutputTokens: 16384, Display: "gpt-5.1-codex-max"},
 	{Name: "gpt-5.1-codex-mini", Aliases: []string{"codex-5.1", "codex-5.1-mini"}, Provider: "openai", Tier: TierFast, ContextWindow: 200000, MaxOutputTokens: 16384, Display: "gpt-5.1-codex-mini"},
 	{Name: "anthropic/claude-sonnet-4-5", Aliases: []string{"or-sonnet"}, Provider: "openrouter", Tier: TierMedium, ContextWindow: 200000, MaxOutputTokens: 8192, Display: "anthropic/claude-sonnet-4-5"},
 	{Name: "openai/gpt-5.4", Aliases: []string{"or-gpt5"}, Provider: "openrouter", Tier: TierCapable, ContextWindow: 200000, MaxOutputTokens: 16384, Display: "openai/gpt-5.4"},
+	{Name: "openai/gpt-5.5", Aliases: []string{"or-gpt5.5"}, Provider: "openrouter", Tier: TierCapable, ContextWindow: 200000, MaxOutputTokens: 16384, Display: "openai/gpt-5.5"},
 	{Name: "google/gemini-2.5-pro", Aliases: []string{"or-gemini"}, Provider: "openrouter", Tier: TierMedium, ContextWindow: 1000000, MaxOutputTokens: 8192, Display: "google/gemini-2.5-pro"},
 	{Name: "deepseek/deepseek-chat", Aliases: []string{"or-deepseek"}, Provider: "openrouter", Tier: TierFast, ContextWindow: 64000, MaxOutputTokens: 8192, Display: "deepseek/deepseek-chat"},
 	{Name: "meta-llama/llama-3.3-70b-instruct", Aliases: []string{"or-llama"}, Provider: "openrouter", Tier: TierFast, ContextWindow: 128000, MaxOutputTokens: 8192, Display: "meta-llama/llama-3.3-70b-instruct"},
@@ -131,4 +133,30 @@ func ResolveAlias(input string) string {
 
 func lookupModelKey(value string) string {
 	return strings.ToLower(strings.TrimSpace(value))
+}
+
+// --- Reasoning Effort ---
+
+// validReasoningEfforts is the set of reasoning effort levels accepted by the
+// GPT-5.x Responses API. "none" disables reasoning for the lowest latency
+// (fast mode); "xhigh" requests the deepest reasoning. "medium" is the model
+// default when the field is omitted.
+var validReasoningEfforts = map[string]bool{
+	"none":   true,
+	"low":    true,
+	"medium": true,
+	"high":   true,
+	"xhigh":  true,
+}
+
+// NormalizeReasoningEffort lowercases and validates a reasoning effort level.
+// It returns the canonical value and true when valid, or "" and false when the
+// input is empty or unrecognized, in which case the caller should omit the
+// reasoning field so the model uses its own default.
+func NormalizeReasoningEffort(effort string) (string, bool) {
+	e := lookupModelKey(effort)
+	if e == "" || !validReasoningEfforts[e] {
+		return "", false
+	}
+	return e, true
 }

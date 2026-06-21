@@ -288,6 +288,8 @@ func runHeadless(engineType string, cfg config.Config) error {
 		Model:        cfg.Model,
 		APIKey:       os.Getenv("ANTHROPIC_API_KEY"),
 		WorkDir:      wd,
+		Effort:       cfg.Effort,
+		Fast:         cfg.FastMode,
 	})
 	if err != nil {
 		return fmt.Errorf("failed to create engine: %w", err)
